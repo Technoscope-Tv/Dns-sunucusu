@@ -1178,6 +1178,7 @@ namespace Technoscope
                 using (var f = new AnaForm { StartPosition = FormStartPosition.Manual, Location = new Point(0, 0), ShowInTaskbar = false })
                 {
                     f.Show();
+                    f.ClientSize = new Size(720, 856);
                     f.SekmeSec(sekme);
                     for (int i = 0; i < 30; i++) { Application.DoEvents(); Thread.Sleep(20); }
                     f.CizimeHazirla();
@@ -1209,6 +1210,12 @@ namespace Technoscope
         static readonly Color Gri = Color.FromArgb(60, 70, 85);
 
         public static bool Demo;
+        // Ekran görüntüsünde pencere CI ekranından (768 px) büyük olabilsin
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (Demo && m.Msg == 0x24) { Marshal.WriteInt32(m.LParam, 32, 4000); Marshal.WriteInt32(m.LParam, 36, 4000); }
+        }
         protected override void OnLoad(EventArgs e) { Tema.Uygula(this); base.OnLoad(e); SekmeSec(sekmeNo); if (Demo) DemoDoldur(); }
 
         // Ayarlar exe'nin yanında; klasör yazılamıyorsa (ör. Program Files) AppData'da
@@ -1370,6 +1377,12 @@ namespace Technoscope
 
             AyarlariYukle();
             FormClosing += Kapaniyor;
+            // Küçük ekranlarda (ör. 1366×768) pencere ekrana sığsın: yükseklik kısalır, kaydırma çubuğu çıkar
+            if (!Demo)
+            {
+                int bos = Screen.FromPoint(Cursor.Position).WorkingArea.Height - (Height - ClientSize.Height) - 8;
+                if (bos < 856) { AutoScroll = true; AutoScrollMinSize = new Size(720, 856); ClientSize = new Size(720 + SystemInformation.VerticalScrollBarWidth, Math.Max(400, bos)); }
+            }
             if (Program.Yetkisiz) AltDurum(Dil.T("Yönetici izni yok: güvenlik duvarı kuralı eklenemez, cihazların sorguları engellenebilir.", "No administrator rights: the firewall rule cannot be added, device queries may be blocked.", "Keine Administratorrechte: Firewall-Regel fehlt, Geräteanfragen können blockiert werden."), Tema.Turuncu);
         }
 
@@ -2052,7 +2065,7 @@ namespace Technoscope
             regler.Clear();
             regler.Add(new Registry { Ad = "nmos-registry-1", Host = "nmos-registry-1", Ip = "10.0.0.5", KayitPort = 80, SorguPort = 80, Pri = 10 });
             regler.Add(new Registry { Ad = "nmos-registry-2", Host = "nmos-registry-2", Ip = "10.0.0.6", KayitPort = 80, SorguPort = 80, Pri = 20 });
-            RegListesi(); lvReg.Items[0].Selected = true; RegFormu(regler[0]);
+            RegListesi(); RegFormu(regler[0]);
             cmbUst.Text = "1.1.1.1";
             lblDeneme.ForeColor = Yesil; lblDeneme.Text = "✓ 1.1.1.1  ·  example.com → 93.184.215.14  ·  11,8 ms";
             yukleniyor = false;
