@@ -25,8 +25,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("Yayın sahası ve NMOS / ST 2110 ağları için DNS sunucusu")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Technoscope
 {
@@ -950,6 +950,60 @@ namespace Technoscope
         }
     }
 
+    // ================= DHCP Sunucusu bağlantısı =================
+    // Technoscope DHCP Sunucusu (v1.3+) kiraları bu dosyaya yazar: ip|mac|ad|bitis
+    static class DhcpBag
+    {
+        public static string Dosya = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Technoscope", "DhcpKiralar.txt");
+
+        // Cihaz adını DNS etiketine çevir: "CAM Studio_B" → cam-studio-b, Türkçe harfler sadeleşir
+        public static string AdTemizle(string ad, string alan)
+        {
+            ad = (ad ?? "").Trim().TrimEnd('.').ToLowerInvariant();
+            if (alan != "" && ad.EndsWith("." + alan)) ad = ad.Substring(0, ad.Length - alan.Length - 1);
+            int n = ad.IndexOf('.'); if (n >= 0) ad = ad.Substring(0, n);
+            var sb = new StringBuilder();
+            foreach (char c in ad)
+            {
+                int i = "çğıöşüâîû".IndexOf(c);
+                char x = i >= 0 ? "cgiosuaiu"[i] : c;
+                if ((x >= 'a' && x <= 'z') || (x >= '0' && x <= '9')) sb.Append(x);
+                else if ((x == '-' || x == ' ' || x == '_') && sb.Length > 0 && sb[sb.Length - 1] != '-') sb.Append('-');
+            }
+            string r = sb.ToString().Trim('-');
+            return r.Length > 63 ? r.Substring(0, 63).TrimEnd('-') : r;
+        }
+
+        public static List<YerelIsim> Oku(string metin, string alan, DateTime simdiUtc)
+        {
+            var l = new List<YerelIsim>(); var adlar = new HashSet<string>();
+            foreach (var ham in (metin ?? "").Replace("\r", "").Split('\n'))
+            {
+                if (ham.StartsWith("#")) continue;
+                var p = ham.Split('|');
+                IPAddress ip;
+                if (p.Length < 4 || !Ag.V4(p[0], out ip)) continue;
+                string ad = AdTemizle(p[2], alan);
+                if (ad == "" || !adlar.Add(ad)) continue;  // aynı ad iki cihazdaysa ilki
+                if (p[3].Trim() != "suresiz")
+                {
+                    DateTime b;
+                    if (!DateTime.TryParse(p[3].Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out b) || b < simdiUtc) continue;
+                }
+                l.Add(new YerelIsim { Ad = ad, Ip = p[0].Trim(), Not = "DHCP · " + p[1].Trim() });
+            }
+            return l;
+        }
+
+        // Elle girilen isimler önceliklidir; DHCP'den gelen aynı isim kullanılmaz
+        public static List<YerelIsim> Birlestir(List<YerelIsim> elle, List<YerelIsim> dhcp, string alan)
+        {
+            Func<string, string> tam = a => { a = Bolge.Temiz(a); return a.IndexOf('.') >= 0 ? a : a + "." + Bolge.Temiz(alan); };
+            var var_ = new HashSet<string>(elle.Select(i => tam(i.Ad)));
+            return elle.Concat(dhcp.Where(d => !var_.Contains(tam(d.Ad)))).ToList();
+        }
+    }
+
     // ================= Otomatik testler (--selftest) =================
     static class Test
     {
@@ -1061,6 +1115,18 @@ namespace Technoscope
                 var csv = Csv.Oku("isim;ip;not\r\nkamera1;10.0.0.21;Kamera 1\r\n10.0.0.22  kamera2 cam2 # yorum\r\n\"mv\",\"10.0.0.40\"\r\n");
                 kontrol(csv.Count == 4 && csv[0].Not == "Kamera 1" && csv[2].Ad == "cam2" && csv[3].Ip == "10.0.0.40", "CSV / hosts içe aktarma (" + csv.Count + ")");
                 kontrol(Csv.Oku(Csv.Yaz(csv)).Count == 4, "CSV dışa → içe aynı");
+
+                // 6b. DHCP Sunucusu kira dosyası
+                var kira = "# Technoscope\n10.0.0.105|00:1D:C1:00:00:01|CAM Studio_B|2099-01-01T00:00:00Z\n10.0.0.106|00:1D:C1:00:00:02|eski|2000-01-01T00:00:00Z\n" +
+                           "10.0.0.107|00:1D:C1:00:00:03||suresiz\n10.0.0.108|00:1D:C1:00:00:04|Kamera_Ç1.yayin|suresiz\n10.0.0.109|00:1D:C1:00:00:05|kamera1|suresiz\n";
+                var dh = DhcpBag.Oku(kira, "yayin", DateTime.UtcNow);
+                kontrol(dh.Count == 3 && dh[0].Ad == "cam-studio-b" && dh[1].Ad == "kamera-c1" && dh[2].Ad == "kamera1", "DHCP kiraları: ad temizleme, süresi dolan ve adsız atlanır (" + string.Join(",", dh.Select(x => x.Ad)) + ")");
+                var zd = Bolge.Olustur("yayin", DhcpBag.Birlestir(isimler, dh, "yayin"), regler, true);
+                var cd = DnsSunucu.Isle(DnsSunucu.SorguPaketi("cam-studio-b.yayin", DnsTip.A, 1, false), zd, true, false);
+                var md = DnsOku.Coz(cd.Cevap);
+                kontrol(md.Cevap.Count == 1 && DnsOku.Deger(cd.Cevap, md.Cevap[0]) == "10.0.0.105", "DHCP ismi DNS'te: cam-studio-b.yayin → 10.0.0.105");
+                cd = DnsSunucu.Isle(DnsSunucu.SorguPaketi("kamera1.yayin", DnsTip.A, 1, false), zd, true, false); md = DnsOku.Coz(cd.Cevap);
+                kontrol(md.Cevap.Count == 1 && DnsOku.Deger(cd.Cevap, md.Cevap[0]) == "10.0.0.21", "Elle girilen isim DHCP'ye göre öncelikli (kamera1 → 10.0.0.21)");
 
                 // 7. Gerçek soket: yerel cevap, sahte üst sunucu ile iletme, zaman aşımı, TCP
                 sahte = new UdpClient(new IPEndPoint(IPAddress.Loopback, 15354));
@@ -1260,6 +1326,11 @@ namespace Technoscope
         readonly ConcurrentQueue<SorguKaydi> gelen = new ConcurrentQueue<SorguKaydi>();
         System.Windows.Forms.Timer zamanlayici;
         bool yukleniyor;
+        // DHCP Sunucusu'ndan gelen isimler
+        CheckBox chkDhcp;
+        List<YerelIsim> dhcpIsimler = new List<YerelIsim>();
+        HashSet<string> dhcpBilinen = new HashSet<string>();
+        DateTime dhcpZaman = DateTime.MinValue, dhcpOkuma = DateTime.MinValue;
 
         public AnaForm()
         {
@@ -1336,7 +1407,7 @@ namespace Technoscope
             p.Controls.Add(chkHepsi);
             p.Controls.Add(new Label { Text = Dil.T("Alan adı", "Domain", "Domäne"), Location = new Point(12, 103), AutoSize = true });
             txtAlan = new TextBox { Location = new Point(190, 100), Size = new Size(140, 26), Text = "yayin" };
-            txtAlan.TextChanged += (o, e) => { AlanNotu(); BolgeyiYenile(); };
+            txtAlan.TextChanged += (o, e) => { AlanNotu(); BolgeyiYenile(); DhcpYenile(true); };
             p.Controls.Add(txtAlan);
             lblAlanNot = new Label { Location = new Point(340, 103), Size = new Size(338, 22), ForeColor = Gri };
             p.Controls.Add(lblAlanNot);
@@ -1372,7 +1443,8 @@ namespace Technoscope
             Controls.Add(btnKapat);
 
             zamanlayici = new System.Windows.Forms.Timer { Interval = 300 };
-            zamanlayici.Tick += (o, e) => KayitlariAl();
+            int tik = 0;
+            zamanlayici.Tick += (o, e) => { KayitlariAl(); if (++tik % 7 == 0) DhcpYenile(false); };
             zamanlayici.Start();
 
             AyarlariYukle();
@@ -1420,15 +1492,15 @@ namespace Technoscope
             var btnSil = new Button { Text = Dil.T("Seçileni sil", "Delete selected", "Auswahl löschen"), Location = new Point(576, 6), Size = new Size(108, 28), FlatStyle = FlatStyle.System };
             btnSil.Click += (o, e) =>
             {
-                var sil = dgv.SelectedRows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow).ToList();
-                if (sil.Count == 0 && dgv.CurrentRow != null && !dgv.CurrentRow.IsNewRow) sil.Add(dgv.CurrentRow);
+                var sil = dgv.SelectedRows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow && !"dhcp".Equals(r.Tag)).ToList();
+                if (sil.Count == 0 && dgv.CurrentRow != null && !dgv.CurrentRow.IsNewRow && !"dhcp".Equals(dgv.CurrentRow.Tag)) sil.Add(dgv.CurrentRow);
                 foreach (var r in sil) dgv.Rows.Remove(r);
                 BolgeyiYenile();
             };
             s.Controls.AddRange(new Control[] { btnIce, btnDis, btnSil });
             dgv = new DataGridView
             {
-                Location = new Point(12, 40), Size = new Size(672, 312), AllowUserToAddRows = true, AllowUserToResizeRows = false, RowHeadersVisible = false,
+                Location = new Point(12, 40), Size = new Size(672, 290), AllowUserToAddRows = true, AllowUserToResizeRows = false, RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = true, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing, ColumnHeadersHeight = 26, BackgroundColor = Color.White
             };
@@ -1439,18 +1511,55 @@ namespace Technoscope
             dgv.CellEndEdit += (o, e) => { SatirKontrol(dgv.Rows[e.RowIndex]); BolgeyiYenile(); };
             dgv.UserDeletedRow += (o, e) => BolgeyiYenile();
             s.Controls.Add(dgv);
+            chkDhcp = new CheckBox { Text = Dil.T("DHCP Sunucusu'ndan gelen cihaz isimlerini de ekle (gri satırlar)", "Also add device names from DHCP Server (grey rows)", "Auch Gerätenamen vom DHCP-Server übernehmen (graue Zeilen)"), Location = new Point(12, 336), AutoSize = true, Checked = true };
+            chkDhcp.CheckedChanged += (o, e) => DhcpYenile(true);
+            new ToolTip().SetToolTip(chkDhcp, Dil.T("Technoscope DHCP Sunucusu (v1.3+) adres verdiği cihazların adlarını paylaşır. Elle girilen isimler önceliklidir.", "Technoscope DHCP Server (v1.3+) shares the names of devices it gives addresses to. Names entered by hand take priority.", "Der Technoscope DHCP-Server (v1.3+) teilt die Namen der Geräte, denen er Adressen gibt. Manuell eingetragene Namen haben Vorrang."));
+            s.Controls.Add(chkDhcp);
             s.Controls.Add(new Label
             {
                 Text = Dil.T("Noktasız isimlere alan adı eklenir (kamera1 → kamera1.yayin). Bir isme birden fazla IP yazılabilir. Değişiklik hemen geçerli olur. İçe aktarma: CSV (isim;ip;not) ya da hosts dosyası.",
                              "Names without a dot get the domain (camera1 → camera1.yayin). A name may have several IPs. Changes apply immediately. Import: CSV (name;ip;note) or a hosts file.",
                              "Namen ohne Punkt erhalten die Domäne (kamera1 → kamera1.yayin). Ein Name kann mehrere IPs haben. Änderungen gelten sofort. Import: CSV (Name;IP;Notiz) oder hosts-Datei."),
-                Location = new Point(12, 358), Size = new Size(672, 36), ForeColor = Gri
+                Location = new Point(12, 360), Size = new Size(672, 36), ForeColor = Gri
             });
+        }
+
+        // DHCP kira dosyasını izle (2 sn'de bir değişti mi bakılır)
+        void DhcpYenile(bool zorla)
+        {
+            if (Demo || yukleniyor || dgv == null || (!zorla && dgv.IsCurrentCellInEditMode)) return;
+            DateTime mt = DateTime.MinValue;
+            try { if (File.Exists(DhcpBag.Dosya)) mt = File.GetLastWriteTimeUtc(DhcpBag.Dosya); } catch { }
+            bool tazele = dhcpIsimler.Count > 0 && (DateTime.Now - dhcpOkuma).TotalSeconds > 30; // süresi dolanlar düşsün
+            if (!zorla && mt == dhcpZaman && !tazele) return;
+            var yeni = new List<YerelIsim>();
+            if (chkDhcp.Checked && mt != DateTime.MinValue)
+                try { yeni = DhcpBag.Oku(File.ReadAllText(DhcpBag.Dosya, Encoding.UTF8), Bolge.Temiz(txtAlan.Text), DateTime.UtcNow); }
+                catch { return; }  // dosya o an yazılıyorsa sonra tekrar
+            dhcpZaman = mt; dhcpOkuma = DateTime.Now;
+            var anahtar = new HashSet<string>(yeni.Select(i => i.Ad + "|" + i.Ip));
+            foreach (var i in yeni) if (!dhcpBilinen.Contains(i.Ad + "|" + i.Ip)) LogYaz("DHCP: " + i.Ad + "." + Bolge.Temiz(txtAlan.Text) + " → " + i.Ip);
+            bool ayni = anahtar.SetEquals(dhcpBilinen);
+            dhcpBilinen = anahtar; dhcpIsimler = yeni;
+            if (ayni && !zorla) return;
+            DhcpSatirlari();
+            BolgeyiYenile();
+        }
+
+        void DhcpSatirlari()
+        {
+            foreach (var r in dgv.Rows.Cast<DataGridViewRow>().Where(r => "dhcp".Equals(r.Tag)).ToList()) dgv.Rows.Remove(r);
+            var elle = new HashSet<string>(Isimler().Select(i => i.Ad.ToLowerInvariant()));
+            foreach (var i in dhcpIsimler)
+            {
+                var r = dgv.Rows[dgv.Rows.Add(i.Ad, i.Ip, i.Not + (elle.Contains(i.Ad) ? Dil.T("  (tabloda var, kullanılmıyor)", "  (already in table, not used)", "  (bereits in Tabelle, nicht verwendet)") : ""))];
+                r.Tag = "dhcp"; r.ReadOnly = true; r.DefaultCellStyle.ForeColor = Tema.Ikincil;
+            }
         }
 
         void SatirKontrol(DataGridViewRow r)
         {
-            if (r.IsNewRow) return;
+            if (r.IsNewRow || "dhcp".Equals(r.Tag)) return;
             string ad = Convert.ToString(r.Cells[0].Value), ip = Convert.ToString(r.Cells[1].Value);
             IPAddress a;
             r.ErrorText = (ad != "" && !Ag.GecerliAd(ad)) ? Dil.T("Geçersiz isim (harf, rakam, - kullanın)", "Invalid name (use letters, digits, -)", "Ungültiger Name (Buchstaben, Ziffern, -)")
@@ -1463,7 +1572,7 @@ namespace Technoscope
             var l = new List<YerelIsim>();
             foreach (DataGridViewRow r in dgv.Rows)
             {
-                if (r.IsNewRow) continue;
+                if (r.IsNewRow || "dhcp".Equals(r.Tag)) continue;
                 string ad = Convert.ToString(r.Cells[0].Value).Trim(), ip = Convert.ToString(r.Cells[1].Value).Trim();
                 if (ad == "" && ip == "") continue;
                 l.Add(new YerelIsim { Ad = ad, Ip = ip, Not = Convert.ToString(r.Cells[2].Value) });
@@ -1835,7 +1944,11 @@ namespace Technoscope
         }
 
         // ---- Kayıtları oluştur (her değişiklikte; çalışırken de) ----
-        Bolge BolgeOlustur() { return Bolge.Olustur(Ag.GecerliAd(Bolge.Temiz(txtAlan.Text)) ? txtAlan.Text : "yayin", Isimler(), regler, chkEski.Checked); }
+        Bolge BolgeOlustur()
+        {
+            string alan = Ag.GecerliAd(Bolge.Temiz(txtAlan.Text)) ? txtAlan.Text : "yayin";
+            return Bolge.Olustur(alan, DhcpBag.Birlestir(Isimler(), chkDhcp.Checked ? dhcpIsimler : new List<YerelIsim>(), alan), regler, chkEski.Checked);
+        }
 
         void BolgeyiYenile()
         {
@@ -2017,6 +2130,7 @@ namespace Technoscope
             chkHepsi.Checked = al("hepsi", "0") == "1";
             txtAlan.Text = al("alan", "yayin");
             chkEski.Checked = al("eski", "1") == "1";
+            chkDhcp.Checked = al("dhcp", "1") == "1";
             UstListesi();
             cmbUst.Text = al("ust", "1.1.1.1");
             rbKapali.Checked = al("kapali", "0") == "1"; rbIlet.Checked = !rbKapali.Checked;
@@ -2029,6 +2143,7 @@ namespace Technoscope
             AlanNotu();
             IletmeAyari();
             BolgeyiYenile();
+            DhcpYenile(true);
         }
 
         void AyarlariKaydet()
@@ -2040,7 +2155,7 @@ namespace Technoscope
                 var l = new List<string>
                 {
                     "; Technoscope DNS Sunucusu", "AYAR|dil|" + Dil.Kodlar[Dil.K], Tema.AyarSatiri(),
-                    "N|kart|" + SeciliId(), "N|hepsi|" + (chkHepsi.Checked ? "1" : "0"), "N|alan|" + Tmz(Bolge.Temiz(txtAlan.Text)), "N|eski|" + (chkEski.Checked ? "1" : "0"),
+                    "N|kart|" + SeciliId(), "N|hepsi|" + (chkHepsi.Checked ? "1" : "0"), "N|alan|" + Tmz(Bolge.Temiz(txtAlan.Text)), "N|eski|" + (chkEski.Checked ? "1" : "0"), "N|dhcp|" + (chkDhcp.Checked ? "1" : "0"),
                     "N|ust|" + Tmz(UstAdres()), "N|kapali|" + (rbKapali.Checked ? "1" : "0"), "N|zaman|" + nZaman.Value, "N|sekme|" + sekmeNo
                 };
                 foreach (var i in Isimler()) l.Add("ISIM|" + Tmz(i.Ad) + "|" + Tmz(i.Ip) + "|" + Tmz(i.Not));
@@ -2062,6 +2177,8 @@ namespace Technoscope
                                       new[] { "mixer", "10.0.0.30", Dil.T("Ses masası", "Audio console", "Audiopult") }, new[] { "intercom", "10.0.0.40", "Riedel Artist" },
                                       new[] { "multiviewer", "10.0.0.50", "MV-RACK2" }, new[] { "playout", "10.0.0.60", "REC-PLAYOUT" }, new[] { "ptp-gm", "10.0.0.3", "PTP Grandmaster" } })
                 dgv.Rows.Add(r[0], r[1], r[2]);
+            foreach (var r in new[] { new[] { "cam-studio-b", "10.0.0.105", "DHCP · 00:1D:C1:0A:2F:11" }, new[] { "dante-stagebox", "10.0.0.112", "DHCP · 00:1D:C1:0A:31:7C" } })
+            { var x = dgv.Rows[dgv.Rows.Add(r[0], r[1], r[2])]; x.Tag = "dhcp"; x.ReadOnly = true; x.DefaultCellStyle.ForeColor = Tema.Ikincil; }
             regler.Clear();
             regler.Add(new Registry { Ad = "nmos-registry-1", Host = "nmos-registry-1", Ip = "10.0.0.5", KayitPort = 80, SorguPort = 80, Pri = 10 });
             regler.Add(new Registry { Ad = "nmos-registry-2", Host = "nmos-registry-2", Ip = "10.0.0.6", KayitPort = 80, SorguPort = 80, Pri = 20 });
