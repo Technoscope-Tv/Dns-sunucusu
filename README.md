@@ -22,6 +22,7 @@ Windows bilgisayarınızı yayın ağı için küçük bir DNS sunucusuna çevir
 - **Canlı sorgu kaydı:** zaman, istemci, sorgu, tip, cevap ve süre; filtre ve temizleme.
 - **UDP ve TCP 53**, EDNS(0), isim sıkıştırma, 512 bayt üstünde TC. Seçili ağ kartında ya da tümünde.
 - 53 numaralı port doluysa kullanan programı söyler (Windows DNS, Internet Bağlantı Paylaşımı / Hyper-V Default Switch, Docker…).
+- **Kullanım kılavuzu:** programda **?** ya da **F1** (internetsiz) · [Türkçe](kilavuz/tr.md) · [English](kilavuz/en.md) · [Deutsch](kilavuz/de.md)
 - Ayarlar exe'nin yanındaki `DnsSunucu.ini` dosyasında.
 - **Türkçe, English, Deutsch** · koyu / açık tema
 
@@ -49,6 +50,7 @@ Turns your Windows PC into a small DNS server for the broadcast network. Devices
 - **Live query log:** time, client, query, type, answer and duration; filter and clear.
 - **UDP and TCP 53**, EDNS(0), name compression, TC above 512 bytes. On the selected network card or all cards.
 - If port 53 is taken, it names the program using it (Windows DNS, Internet Connection Sharing / Hyper-V Default Switch, Docker…).
+- **User manual:** **?** or **F1** in the program (offline) · [English](kilavuz/en.md)
 - Settings in `DnsSunucu.ini` next to the exe · **Türkçe, English, Deutsch** · dark / light theme
 
 Download the zip from [**Releases**](https://github.com/Technoscope-Tv/dns-sunucusu/releases/latest), unzip, run the exe and click **Yes** for administrator rights. No installation needed. Windows 10/11. On the devices: DNS server = the address shown, search domain = `yayin`, NMOS discovery = unicast DNS-SD.
@@ -67,6 +69,7 @@ Macht Ihren Windows-PC zu einem kleinen DNS-Server für das Sendenetz. Geräte n
 - **Live-Abfrageprotokoll:** Zeit, Client, Abfrage, Typ, Antwort und Dauer; Filter und Leeren.
 - **UDP und TCP 53**, EDNS(0), Namenskomprimierung, TC über 512 Byte. Auf der gewählten Netzwerkkarte oder auf allen.
 - Ist Port 53 belegt, wird das Programm genannt (Windows-DNS, Internetverbindungsfreigabe / Hyper-V Default Switch, Docker…).
+- **Handbuch:** **?** oder **F1** im Programm (offline) · [Deutsch](kilavuz/de.md)
 - Einstellungen in `DnsSunucu.ini` neben der exe · **Türkçe, English, Deutsch** · dunkles / helles Design
 
 Zip unter [**Releases**](https://github.com/Technoscope-Tv/dns-sunucusu/releases/latest) herunterladen, entpacken, exe starten und Administratorrechte mit **Ja** bestätigen. Keine Installation nötig. Windows 10/11. In den Geräten: DNS-Server = angezeigte Adresse, Suchdomäne = `yayin`, NMOS-Discovery = Unicast-DNS-SD.
