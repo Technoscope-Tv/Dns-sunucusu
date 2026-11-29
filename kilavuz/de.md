@@ -109,7 +109,7 @@ Der [Technoscope DHCP-Server](https://github.com/Technoscope-Tv/dhcp-sunucusu) a
 - Sie verschwinden, wenn die Lease endet oder der DHCP-Server stoppt.
 - Zum Abschalten **Auch Gerätenamen vom DHCP-Server übernehmen** abwählen.
 
-> Der DHCP-Server verteilt die DNS-Server-Adresse noch nicht an die Geräte. Bei Geräten mit DHCP-Adresse den DNS-Server manuell eintragen.
+> Ab DHCP-Server v1.5 **DNS-Server vergeben** ankreuzen: Geräte mit DHCP-Adresse erhalten DNS-Server und Domäne automatisch.
 
 ## Einstellungen in den Geräten {#cihazlar}
 

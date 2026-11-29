@@ -109,7 +109,7 @@ Gelen her sorgu bir satırdır: zaman, istemci IP'si, sorgulanan ad, tip, cevap 
 - Kirası biten ya da DHCP Sunucusu durunca listeden düşerler.
 - Kapatmak için **DHCP Sunucusu'ndan gelen cihaz isimlerini de ekle** kutusunu kaldırın.
 
-> DHCP Sunucusu şu an cihazlara DNS sunucusu adresini dağıtmaz. DHCP'den adres alan cihazlarda DNS sunucusunu elle girin.
+> DHCP Sunucusu v1.5 ve üstünde **DNS sunucusu ver** kutusunu işaretleyin: DHCP'den adres alan cihazlar DNS sunucusunu ve alan adını da kendiliğinden alır.
 
 ## Cihazlarda yapılacak ayarlar {#cihazlar}
 

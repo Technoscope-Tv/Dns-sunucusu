@@ -109,7 +109,7 @@ The **Filter** box filters by name, IP, answer or type (e.g. `PTR`, `10.0.0.21`,
 - They disappear when the lease ends or DHCP Server stops.
 - To turn this off, untick **Also add device names from DHCP Server**.
 
-> DHCP Server does not hand out the DNS server address to devices yet. On devices that get their address from DHCP, enter the DNS server by hand.
+> In DHCP Server v1.5 and later, tick **Give DNS server**: devices that get their address from DHCP also get the DNS server and the domain automatically.
 
 ## Device settings {#cihazlar}
 
