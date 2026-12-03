@@ -22,7 +22,7 @@ The program works while it is open and stops when you close it. No installation 
 4. Enter names and IPs in **Local names**; if you use NMOS, add the registry in **NMOS registry**.
 5. Click **Start**. On the devices, enter this computer's address as DNS server (see [Device settings](#cihazlar)).
 
-> If Windows shows "unknown publisher": **More info → Run anyway**. The program is unsigned; the source code is on GitHub.
+> If Windows shows "unknown publisher": **More info → Run anyway**. The program is unsigned.
 
 ## Main window {#ana}
 
@@ -101,7 +101,7 @@ The **Filter** box filters by name, IP, answer or type (e.g. `PTR`, `10.0.0.21`,
 
 ## Working with DHCP Server {#dhcp}
 
-[Technoscope DHCP Server](https://github.com/Technoscope-Tv/dhcp-sunucusu) v1.3 and later shares the names of the devices it gives addresses to in `C:\ProgramData\Technoscope\DhcpKiralar.txt`. DNS Server checks this file every few seconds:
+[Technoscope DHCP Server](https://github.com/Technoscope-Tv/dhcp-server) v1.3 and later shares the names of the devices it gives addresses to in `C:\ProgramData\Technoscope\DhcpKiralar.txt`. DNS Server checks this file every few seconds:
 
 - Device names are turned into DNS names: `CAM Studio_B` → `cam-studio-b.yayin`.
 - They appear as **grey**, read-only rows; the query log shows a `DHCP:` line.
@@ -128,6 +128,18 @@ nslookup -type=PTR _nmos-register._tcp.yayin 10.0.0.2
 nslookup -type=SRV nmos-registry-1._nmos-register._tcp.yayin 10.0.0.2
 ```
 
+
+## Updates {#guncelleme}
+
+When it starts, the program checks once on the internet whether a new version exists. Without internet it shows nothing.
+
+- If there is a new version, a yellow link replaces "by Kamil Özgen · Technoscope" in the header: **New version vX.Y available · Update**.
+- Click it and the program asks first. If you click **Yes**, it downloads the new version into the same folder, starts it and deletes the old exe.
+- The program never installs anything by itself. Nothing changes until you click.
+- If the DNS server is running, stop it first.
+- Your settings are kept.
+- If the program is in a folder it cannot write to, the release page opens in your browser; download the new zip there.
+- If a desktop shortcut points to the old exe, create it again for the new exe (the file name contains the version).
 ## Troubleshooting {#sorunlar}
 
 **"Port 53 is in use"**
@@ -148,4 +160,4 @@ All settings, names and registries are stored in `DnsSunucu.ini` next to the exe
 
 ## Contact {#iletisim}
 
-Questions and ideas: the **Contact** link in the program or info@technoscopetv.com. New versions and source code: [github.com/Technoscope-Tv/dns-sunucusu](https://github.com/Technoscope-Tv/dns-sunucusu). Videos: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).
+Questions and ideas: the **Contact** link in the program or info@technoscopetv.com. New versions: [github.com/Technoscope-Tv/dns-server](https://github.com/Technoscope-Tv/dns-server). Videos: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).

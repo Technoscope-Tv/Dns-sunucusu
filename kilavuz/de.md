@@ -1,4 +1,4 @@
-# Technoscope DNS-Server · Handbuch {#baslangic}
+# Technoscope DNS Server · Handbuch {#baslangic}
 
 Windows 10 / 11 · by Kamil Özgen · Technoscope
 
@@ -22,7 +22,7 @@ Das Programm läuft, solange es geöffnet ist, und stoppt beim Schließen. Keine
 4. Unter **Lokale Namen** Namen und IPs eintragen; bei NMOS unter **NMOS-Registry** die Registry hinzufügen.
 5. **Starten** klicken. In den Geräten die Adresse dieses Computers als DNS-Server eintragen (siehe [Einstellungen in den Geräten](#cihazlar)).
 
-> Meldet Windows „Unbekannter Herausgeber“: **Weitere Informationen → Trotzdem ausführen**. Das Programm ist nicht signiert; der Quellcode liegt auf GitHub.
+> Meldet Windows „Unbekannter Herausgeber“: **Weitere Informationen → Trotzdem ausführen**. Das Programm ist nicht signiert.
 
 ## Hauptfenster {#ana}
 
@@ -101,7 +101,7 @@ Das Feld **Filter** filtert nach Name, IP, Antwort oder Typ (z. B. `PTR`, `10.0.
 
 ## Zusammen mit dem DHCP-Server {#dhcp}
 
-Der [Technoscope DHCP-Server](https://github.com/Technoscope-Tv/dhcp-sunucusu) ab v1.3 teilt die Namen der Geräte, denen er Adressen gibt, in `C:\ProgramData\Technoscope\DhcpKiralar.txt`. Der DNS-Server prüft diese Datei alle paar Sekunden:
+Der [Technoscope DHCP Server](https://github.com/Technoscope-Tv/dhcp-server) ab v1.3 teilt die Namen der Geräte, denen er Adressen gibt, in `C:\ProgramData\Technoscope\DhcpKiralar.txt`. Der DNS-Server prüft diese Datei alle paar Sekunden:
 
 - Gerätenamen werden zu DNS-Namen: `CAM Studio_B` → `cam-studio-b.yayin`.
 - Sie erscheinen als **graue**, schreibgeschützte Zeilen; im Abfrageprotokoll steht eine `DHCP:`-Zeile.
@@ -128,6 +128,18 @@ nslookup -type=PTR _nmos-register._tcp.yayin 10.0.0.2
 nslookup -type=SRV nmos-registry-1._nmos-register._tcp.yayin 10.0.0.2
 ```
 
+
+## Aktualisierung {#guncelleme}
+
+Beim Start prüft das Programm einmal im Internet, ob es eine neue Version gibt. Ohne Internet wird nichts angezeigt.
+
+- Gibt es eine neue Version, erscheint im Kopfbereich statt "by Kamil Özgen · Technoscope" ein gelber Link: **Neue Version vX.Y verfügbar · Aktualisieren**.
+- Nach einem Klick fragt das Programm nach. Mit **Ja** lädt es die neue Version in denselben Ordner, startet sie und löscht die alte exe.
+- Das Programm installiert nie etwas von selbst. Ohne Klick ändert sich nichts.
+- Läuft der DNS-Server, ihn zuerst stoppen.
+- Ihre Einstellungen bleiben erhalten.
+- Liegt das Programm in einem Ordner ohne Schreibrecht, öffnet sich die Release-Seite im Browser; dort die neue Zip-Datei laden.
+- Zeigt eine Desktop-Verknüpfung auf die alte exe, die Verknüpfung für die neue exe neu anlegen (der Dateiname enthält die Version).
 ## Fehlerbehebung {#sorunlar}
 
 **„Port 53 ist belegt“**
@@ -148,4 +160,4 @@ Alle Einstellungen, Namen und Registries stehen in `DnsSunucu.ini` neben der exe
 
 ## Kontakt {#iletisim}
 
-Fragen und Vorschläge: der Link **Kontakt** im Programm oder info@technoscopetv.com. Neue Versionen und Quellcode: [github.com/Technoscope-Tv/dns-sunucusu](https://github.com/Technoscope-Tv/dns-sunucusu). Videos: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).
+Fragen und Vorschläge: der Link **Kontakt** im Programm oder info@technoscopetv.com. Neue Versionen: [github.com/Technoscope-Tv/dns-server](https://github.com/Technoscope-Tv/dns-server). Videos: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).

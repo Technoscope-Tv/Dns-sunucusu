@@ -1,4 +1,4 @@
-// Technoscope DNS Sunucusu
+// Technoscope DNS Server
 // by Kamil Özgen · Technoscope — MIT License
 // Yayın sahası ve NMOS / ST 2110 ağları için küçük DNS sunucusu (Windows, .NET Framework 4.x)
 using System;
@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -20,13 +21,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Technoscope DNS Sunucusu")]
-[assembly: AssemblyProduct("Technoscope DNS Sunucusu")]
+[assembly: AssemblyTitle("Technoscope DNS Server")]
+[assembly: AssemblyProduct("Technoscope DNS Server")]
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("Yayın sahası ve NMOS / ST 2110 ağları için DNS sunucusu")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace Technoscope
 {
@@ -1352,6 +1353,211 @@ namespace Technoscope
         }
     }
 
+    // ================= Güncelleme (soran) =================
+    // Açılışta GitHub'daki son sürüme bir kez bakar. Yeni sürüm varsa başlıkta sarı bir bağlantı gösterir.
+    // Asla kendiliğinden kurmaz: kullanıcı "Güncelle"ye basıp onaylarsa zip'i indirir, yeni exe'yi aynı klasöre koyar,
+    // yeni programı açar ve eski exe'yi sildirir. Ayarlar (%APPDATA%) olduğu gibi kalır.
+    static class Guncelleme
+    {
+        const string Repo = "Technoscope-Tv/dns-server";
+        static readonly object kilit = new object();
+        static bool soruldu, indiriliyor;
+        static string yeniSurum, zipAdres, sayfaAdres;
+        static Action bulundu;
+
+        static bool TestModu()
+        {
+            foreach (var a in Environment.GetCommandLineArgs()) if (a == "--selftest" || a == "--ekran") return true;
+            return false;
+        }
+
+        // Yeni sürüm açılınca eskisini siler (eski program kapanana kadar birkaç saniye dener)
+        public static void EskiyiSil()
+        {
+            var args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, "--eskisini-sil");
+            if (i < 0 || i + 1 >= args.Length) return;
+            string eski = args[i + 1];
+            if (string.Equals(Path.GetFullPath(eski), Path.GetFullPath(Application.ExecutablePath), StringComparison.OrdinalIgnoreCase)) return;
+            new Thread(() =>
+            {
+                for (int k = 0; k < 60; k++)
+                {
+                    try { if (!File.Exists(eski)) return; File.Delete(eski); return; }
+                    catch { Thread.Sleep(500); }
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        // Başlıktaki "by Kamil Özgen · Technoscope" yazısının yerine bağlantıyı koyar
+        public static void Bagla(Form f, Label by, Func<bool> mesgul, string baslik, string mesgulYazi)
+        {
+            if (TestModu() || by.Parent == null) return;
+            var lnk = new LinkLabel
+            {
+                AutoSize = true, Location = by.Location, BackColor = by.BackColor, Font = new Font(by.Font, FontStyle.Bold),
+                LinkColor = Color.FromArgb(255, 204, 51), ActiveLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline, Visible = false
+            };
+            by.Parent.Controls.Add(lnk);
+            lnk.BringToFront();
+            Action goster = () =>
+            {
+                if (lnk.IsDisposed || yeniSurum == null) return;
+                lnk.Text = string.Format(Dil.T("Yeni sürüm v{0} hazır · Güncelle", "New version v{0} available · Update", "Neue Version v{0} verfügbar · Aktualisieren"), yeniSurum);
+                lnk.Visible = true;
+                by.Visible = false;
+            };
+            lnk.LinkClicked += (o, e) => Tikla(f, lnk, mesgul, baslik, mesgulYazi);
+            if (yeniSurum != null) { goster(); return; }
+            Action bul = () =>
+            {
+                try
+                {
+                    if (f.IsDisposed) return;
+                    if (f.IsHandleCreated) f.BeginInvoke(goster);
+                    else f.HandleCreated += (o, e) => f.BeginInvoke(goster);
+                }
+                catch { }
+            };
+            lock (kilit) bulundu += bul;
+            f.FormClosed += (o, e) => { lock (kilit) bulundu -= bul; };
+            if (soruldu) return;
+            soruldu = true;
+            new Thread(Sor) { IsBackground = true }.Start();
+        }
+
+        static HttpWebRequest Istek(string adres, int sure)
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+            var r = (HttpWebRequest)WebRequest.Create(adres);
+            r.UserAgent = "Technoscope-Tools";
+            r.Timeout = sure;
+            r.ReadWriteTimeout = sure;
+            return r;
+        }
+
+        static void Sor()
+        {
+            try
+            {
+                var r = Istek("https://api.github.com/repos/" + Repo + "/releases/latest", 8000);
+                r.Accept = "application/vnd.github+json";
+                string j;
+                using (var y = r.GetResponse())
+                using (var s = new StreamReader(y.GetResponseStream(), Encoding.UTF8)) j = s.ReadToEnd();
+                var m = Regex.Match(j, "\"tag_name\"\\s*:\\s*\"v?(\\d+)\\.(\\d+)");
+                if (!m.Success) return;
+                int maj = int.Parse(m.Groups[1].Value), min = int.Parse(m.Groups[2].Value);
+                var bu = Assembly.GetExecutingAssembly().GetName().Version;
+                if (maj < bu.Major || (maj == bu.Major && min <= bu.Minor)) return;
+                var z = Regex.Match(j, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.zip)\"");
+                var h = Regex.Match(j, "\"html_url\"\\s*:\\s*\"([^\"]+/releases/tag/[^\"]+)\"");
+                zipAdres = z.Success ? z.Groups[1].Value : null;
+                sayfaAdres = h.Success ? h.Groups[1].Value : "https://github.com/" + Repo + "/releases/latest";
+                yeniSurum = maj + "." + min;
+                Action a;
+                lock (kilit) a = bulundu;
+                if (a != null) a();
+            }
+            catch { } // İnternet yoksa sessizce geç
+        }
+
+        static void SayfayiAc()
+        {
+            try { Process.Start(new ProcessStartInfo(sayfaAdres ?? "https://github.com/" + Repo + "/releases/latest") { UseShellExecute = true }); } catch { }
+        }
+
+        static bool Yazilabilir(string klasor)
+        {
+            try
+            {
+                string t = Path.Combine(klasor, ".technoscope-yazma-testi");
+                File.WriteAllText(t, "x");
+                File.Delete(t);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        static void Tikla(Form f, LinkLabel lnk, Func<bool> mesgul, string baslik, string mesgulYazi)
+        {
+            if (indiriliyor) return;
+            if (mesgul != null && mesgul()) { MessageBox.Show(f, mesgulYazi, baslik, MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
+            string exe = Application.ExecutablePath, klasor = Path.GetDirectoryName(exe);
+            if (zipAdres == null || !Yazilabilir(klasor))
+            {
+                MessageBox.Show(f, Dil.T("Program bu klasöre yeni sürümü yazamıyor. Sürüm sayfası tarayıcıda açılacak; yeni zip dosyasını oradan indirin.",
+                                         "The program cannot write the new version to this folder. The release page will open in your browser; download the new zip there.",
+                                         "Das Programm kann die neue Version nicht in diesen Ordner schreiben. Die Release-Seite wird im Browser geöffnet; dort die neue Zip-Datei herunterladen."),
+                    baslik, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                SayfayiAc();
+                return;
+            }
+            if (MessageBox.Show(f, string.Format(Dil.T("{0} v{1} indirilip bu klasöre konsun mu?\n\nProgram kapanır, yeni sürüm açılır ve eski exe silinir. Ayarlarınız korunur.",
+                                                       "Download {0} v{1} into this folder?\n\nThe program closes, the new version opens and the old exe is deleted. Your settings are kept.",
+                                                       "{0} v{1} herunterladen und in diesen Ordner legen?\n\nDas Programm schließt sich, die neue Version startet und die alte exe wird gelöscht. Ihre Einstellungen bleiben erhalten."), baslik, yeniSurum),
+                    baslik, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            indiriliyor = true;
+            string eskiYazi = lnk.Text;
+            lnk.Text = Dil.T("Yeni sürüm indiriliyor…", "Downloading new version…", "Neue Version wird geladen…");
+            lnk.Enabled = false;
+            new Thread(() =>
+            {
+                string yeniExe = null, hata = null;
+                try
+                {
+                    var ms = new MemoryStream();
+                    using (var y = Istek(zipAdres, 30000).GetResponse())
+                    using (var s = y.GetResponseStream()) s.CopyTo(ms);
+                    ms.Position = 0;
+                    using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+                    {
+                        var g = zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                        if (g == null) throw new Exception(Dil.T("Zip dosyasında program bulunamadı.", "No program found in the zip file.", "Kein Programm in der Zip-Datei gefunden."));
+                        string hedef = Path.Combine(klasor, g.Name);
+                        if (string.Equals(hedef, exe, StringComparison.OrdinalIgnoreCase))
+                            hedef = Path.Combine(klasor, Path.GetFileNameWithoutExtension(g.Name) + "_yeni.exe");
+                        string gecici = hedef + ".indiriliyor";
+                        using (var es = g.Open())
+                        using (var fs = File.Create(gecici)) es.CopyTo(fs);
+                        if (File.Exists(hedef)) File.Delete(hedef);
+                        File.Move(gecici, hedef);
+                        yeniExe = hedef;
+                    }
+                }
+                catch (Exception ex) { hata = ex.Message; }
+                try { f.BeginInvoke((Action)(() => Bitti(f, lnk, eskiYazi, yeniExe, hata, exe, mesgul, baslik, mesgulYazi))); } catch { }
+            }) { IsBackground = true }.Start();
+        }
+
+        static void Bitti(Form f, LinkLabel lnk, string eskiYazi, string yeniExe, string hata, string exe, Func<bool> mesgul, string baslik, string mesgulYazi)
+        {
+            indiriliyor = false;
+            if (!lnk.IsDisposed) { lnk.Text = eskiYazi; lnk.Enabled = true; }
+            if (yeniExe == null)
+            {
+                if (MessageBox.Show(f, Dil.T("Yeni sürüm indirilemedi:\n", "The new version could not be downloaded:\n", "Die neue Version konnte nicht geladen werden:\n") + hata +
+                        Dil.T("\n\nSürüm sayfası tarayıcıda açılsın mı?", "\n\nOpen the release page in the browser?", "\n\nRelease-Seite im Browser öffnen?"),
+                        baslik, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) SayfayiAc();
+                return;
+            }
+            if (mesgul != null && mesgul())
+            {
+                MessageBox.Show(f, mesgulYazi + "\n\n" + Dil.T("Yeni sürüm indirildi: ", "The new version was downloaded: ", "Die neue Version wurde geladen: ") + yeniExe,
+                    baslik, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            try { Process.Start(new ProcessStartInfo(yeniExe, "--eskisini-sil \"" + exe + "\"") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(yeniExe) }); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(f, Dil.T("Yeni sürüm açılamadı:\n", "The new version could not be started:\n", "Die neue Version konnte nicht gestartet werden:\n") + ex.Message + "\n\n" + yeniExe,
+                    baslik, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            Application.Exit();
+        }
+    }
+
     static class Program
     {
         public static bool Yeniden, Yetkisiz;
@@ -1374,6 +1580,7 @@ namespace Technoscope
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Tema.Yukle(AnaForm.AyarDosyasi);
+            Guncelleme.EskiyiSil();
             do { Yeniden = false; Application.Run(new AnaForm()); } while (Yeniden);
             return 0;
         }
@@ -1453,13 +1660,14 @@ namespace Technoscope
             }
             catch { return appdata; }
         }
-        public static string Baslik { get { return Dil.T("Technoscope DNS Sunucusu", "Technoscope DNS Server", "Technoscope DNS-Server"); } }
-        const string KuralAdi = "Technoscope DNS Sunucusu";
+        public static string Baslik { get { return "Technoscope DNS Server"; } }
+        const string KuralAdi = "Technoscope DNS Server";
+        const string EskiKuralAdi = "Technoscope DNS Server"; // v1.2 ve öncesi
 
         const string YouTubeAdres = "https://www.youtube.com/@Technoscope_Tv";
         const string InstagramAdres = "https://www.instagram.com/technoscope_tv/";
         const string FacebookAdres = "https://www.facebook.com/profile.php?id=61595733611951";
-        const string GitHubAdres = "https://github.com/Technoscope-Tv/dns-sunucusu";
+        const string GitHubAdres = "https://github.com/Technoscope-Tv/dns-server";
         const string MailAdres = "info@technoscopetv.com";
 
         DnsSunucu Srv;
@@ -1543,9 +1751,11 @@ namespace Technoscope
             KeyPreview = true;
             KeyDown += (o, e) => { if (e.KeyCode == Keys.F1) { e.Handled = true; KilavuzForm.Goster(Bolum()); } };
             SosyalEkle(header, 610);
-            header.Controls.Add(new Label { Text = Dil.T("DNS Sunucusu", "DNS Server", "DNS-Server"), Location = new Point(126, 22), AutoSize = true, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 20f), BackColor = Koyu });
+            header.Controls.Add(new Label { Text = Dil.T("DNS Server", "DNS Server", "DNS-Server"), Location = new Point(126, 22), AutoSize = true, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 20f), BackColor = Koyu });
             header.Controls.Add(new Label { Text = Dil.T("Yayın sahası ve NMOS / ST 2110 ağları için isim sunucusu", "Name server for broadcast sites and NMOS / ST 2110 networks", "Nameserver für Sendeplätze und NMOS-/ST-2110-Netze"), Location = new Point(129, 64), AutoSize = true, ForeColor = AcikMavi, Font = new Font("Segoe UI", 10.5f), BackColor = Koyu });
-            header.Controls.Add(new Label { Text = "by Kamil Özgen  ·  Technoscope", Location = new Point(129, 86), AutoSize = true, ForeColor = Color.FromArgb(120, 140, 170), Font = new Font("Segoe UI", 9f), BackColor = Koyu });
+            var lblBy = new Label { Text = "by Kamil Özgen  ·  Technoscope", Location = new Point(129, 86), AutoSize = true, ForeColor = Color.FromArgb(120, 140, 170), Font = new Font("Segoe UI", 9f), BackColor = Koyu };
+            header.Controls.Add(lblBy);
+            Guncelleme.Bagla(this, lblBy, () => Srv != null, Baslik, Dil.T("Güncellemeden önce DNS sunucusunu durdurun.", "Stop the DNS server before updating.", "Vor dem Aktualisieren bitte den DNS-Server stoppen."));
 
             Controls.Add(new Label
             {
@@ -1679,9 +1889,9 @@ namespace Technoscope
             dgv.CellEndEdit += (o, e) => { SatirKontrol(dgv.Rows[e.RowIndex]); BolgeyiYenile(); };
             dgv.UserDeletedRow += (o, e) => BolgeyiYenile();
             s.Controls.Add(dgv);
-            chkDhcp = new CheckBox { Text = Dil.T("DHCP Sunucusu'ndan gelen cihaz isimlerini de ekle (gri satırlar)", "Also add device names from DHCP Server (grey rows)", "Auch Gerätenamen vom DHCP-Server übernehmen (graue Zeilen)"), Location = new Point(12, 336), AutoSize = true, Checked = true };
+            chkDhcp = new CheckBox { Text = Dil.T("DHCP Server'dan gelen cihaz isimlerini de ekle (gri satırlar)", "Also add device names from DHCP Server (grey rows)", "Auch Gerätenamen vom DHCP-Server übernehmen (graue Zeilen)"), Location = new Point(12, 336), AutoSize = true, Checked = true };
             chkDhcp.CheckedChanged += (o, e) => DhcpYenile(true);
-            new ToolTip().SetToolTip(chkDhcp, Dil.T("Technoscope DHCP Sunucusu (v1.3+) adres verdiği cihazların adlarını paylaşır. Elle girilen isimler önceliklidir.", "Technoscope DHCP Server (v1.3+) shares the names of devices it gives addresses to. Names entered by hand take priority.", "Der Technoscope DHCP-Server (v1.3+) teilt die Namen der Geräte, denen er Adressen gibt. Manuell eingetragene Namen haben Vorrang."));
+            new ToolTip().SetToolTip(chkDhcp, Dil.T("Technoscope DHCP Server (v1.3+) adres verdiği cihazların adlarını paylaşır. Elle girilen isimler önceliklidir.", "Technoscope DHCP Server (v1.3+) shares the names of devices it gives addresses to. Names entered by hand take priority.", "Der Technoscope DHCP Server (v1.3+) teilt die Namen der Geräte, denen er Adressen gibt. Manuell eingetragene Namen haben Vorrang."));
             s.Controls.Add(chkDhcp);
             s.Controls.Add(new Label
             {
@@ -1752,7 +1962,7 @@ namespace Technoscope
 
         void CsvIce()
         {
-            using (var d = new OpenFileDialog { Title = Dil.T("İsim listesi aç", "Open name list", "Namensliste öffnen"), Filter = Dil.T("CSV / hosts|*.csv;*.txt;hosts;*.*", "CSV / hosts|*.csv;*.txt;hosts;*.*", "CSV / hosts|*.csv;*.txt;hosts;*.*") })
+            using (var d = new OpenFileDialog { Title = Dil.T("İsim listesi aç", "Open name list", "Namensliste öffnen"), Filter = "CSV / hosts|*.csv;*.txt;hosts;*.*" })
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 try
@@ -2169,7 +2379,7 @@ namespace Technoscope
                 if (n == null) { Durum(Dil.T("Bir ağ kartı seçin.", "Choose a network card.", "Bitte Netzwerkkarte wählen."), Kirmizi); return; }
                 if (n.OperationalStatus != OperationalStatus.Up) { Durum(Dil.T("Kart bağlı değil. Kablo takılı mı?", "The card is not connected. Is the cable plugged in?", "Karte nicht verbunden. Ist das Kabel eingesteckt?"), Kirmizi); return; }
                 adres = KartAdresi(n);
-                if (adres == null) { Durum(Dil.T("Kartın IP adresi yok. Önce karta adres verin (ör. IP Ayarla ile).", "The card has no IP address. Give it one first (e.g. with IP Ayarla).", "Die Karte hat keine IP-Adresse. Zuerst eine vergeben (z. B. mit IP Ayarla)."), Kirmizi); return; }
+                if (adres == null) { Durum(Dil.T("Kartın IP adresi yok. Önce karta adres verin (ör. IP Setup ile).", "The card has no IP address. Give it one first (e.g. with IP Setup).", "Die Karte hat keine IP-Adresse. Zuerst eine vergeben (z. B. mit IP Setup)."), Kirmizi); return; }
             }
             string ust = UstAdres();
             if (rbIlet.Checked)
@@ -2195,7 +2405,7 @@ namespace Technoscope
                     string neden = await Task.Run(() => PortSahibi());
                     string msj = Dil.T("53 numaralı port kullanımda (", "Port 53 is in use (", "Port 53 ist belegt (") + ex.SocketErrorCode + ").\n\n" +
                         (neden != null ? Dil.T("Kullanan: ", "Used by: ", "Belegt von: ") + neden + "\n\n" : "") +
-                        Dil.T("Muhtemel sebepler:\n•  Windows Server'da DNS Sunucusu rolü (dns.exe)\n•  Internet Bağlantı Paylaşımı / Mobil etkin nokta / Hyper-V \"Default Switch\" (SharedAccess hizmeti)\n•  Docker Desktop, WSL ya da başka bir DNS programı (Pi-hole, Acrylic, Technitium…)\n\nO programı kapatın ya da hizmeti durdurun, sonra yeniden deneyin. Ya da \"Tüm kartlar\" yerine sadece yayın ağının kartını seçin.",
+                        Dil.T("Muhtemel sebepler:\n•  Windows Server'da DNS Server rolü (dns.exe)\n•  Internet Bağlantı Paylaşımı / Mobil etkin nokta / Hyper-V \"Default Switch\" (SharedAccess hizmeti)\n•  Docker Desktop, WSL ya da başka bir DNS programı (Pi-hole, Acrylic, Technitium…)\n\nO programı kapatın ya da hizmeti durdurun, sonra yeniden deneyin. Ya da \"Tüm kartlar\" yerine sadece yayın ağının kartını seçin.",
                               "Likely causes:\n•  DNS Server role on Windows Server (dns.exe)\n•  Internet Connection Sharing / Mobile hotspot / Hyper-V \"Default Switch\" (SharedAccess service)\n•  Docker Desktop, WSL or another DNS program (Pi-hole, Acrylic, Technitium…)\n\nClose that program or stop the service and try again. Or choose only the broadcast network's card instead of \"all cards\".",
                               "Mögliche Ursachen:\n•  DNS-Server-Rolle unter Windows Server (dns.exe)\n•  Internetverbindungsfreigabe / Mobiler Hotspot / Hyper-V \"Default Switch\" (Dienst SharedAccess)\n•  Docker Desktop, WSL oder ein anderes DNS-Programm (Pi-hole, Acrylic, Technitium…)\n\nDas Programm schließen bzw. den Dienst stoppen und erneut versuchen. Oder statt \"alle Karten\" nur die Karte des Sendenetzes wählen.") +
                         (Program.Yetkisiz && ex.SocketErrorCode == SocketError.AccessDenied ? Dil.T("\n\nProgramı yönetici olarak çalıştırmayı da deneyin.", "\n\nAlso try running the program as administrator.", "\n\nProgramm auch als Administrator starten.") : "");
@@ -2236,7 +2446,7 @@ namespace Technoscope
                     if (p.Length >= 3) { ad = p[0].Trim('"'); hizmet = p[2].Trim('"', '\r', '\n'); }
                     string acik = ad;
                     string k = (ad + " " + hizmet).ToLowerInvariant();
-                    if (k.Contains("dns.exe")) acik = Dil.T("Windows DNS Sunucusu (dns.exe)", "Windows DNS Server (dns.exe)", "Windows-DNS-Server (dns.exe)");
+                    if (k.Contains("dns.exe")) acik = Dil.T("Windows DNS Server (dns.exe)", "Windows DNS Server (dns.exe)", "Windows-DNS-Server (dns.exe)");
                     else if (k.Contains("sharedaccess")) acik = Dil.T("Internet Bağlantı Paylaşımı / Mobil etkin nokta / Hyper-V Default Switch (SharedAccess)", "Internet Connection Sharing / Mobile hotspot / Hyper-V Default Switch (SharedAccess)", "Internetverbindungsfreigabe / Mobiler Hotspot / Hyper-V Default Switch (SharedAccess)");
                     else if (k.Contains("docker") || k.Contains("vpnkit")) acik = "Docker Desktop (" + ad + ")";
                     else if (hizmet != "" && hizmet != "N/A" && hizmet != "Yok") acik = ad + " (" + hizmet + ")";
@@ -2252,6 +2462,7 @@ namespace Technoscope
         {
             if (Demo) return;
             Ag.Calistir("netsh", "advfirewall firewall delete rule name=\"" + KuralAdi + "\"", null);
+            Ag.Calistir("netsh", "advfirewall firewall delete rule name=\"" + EskiKuralAdi + "\"", null);
             if (gerekli)
                 foreach (var pr in new[] { "UDP", "TCP" })
                     Ag.Calistir("netsh", "advfirewall firewall add rule name=\"" + KuralAdi + "\" dir=in action=allow protocol=" + pr + " localport=53 program=\"" + Application.ExecutablePath + "\" enable=yes", null);
@@ -2322,7 +2533,7 @@ namespace Technoscope
                 Directory.CreateDirectory(Path.GetDirectoryName(AyarDosyasi));
                 var l = new List<string>
                 {
-                    "; Technoscope DNS Sunucusu", "AYAR|dil|" + Dil.Kodlar[Dil.K], Tema.AyarSatiri(),
+                    "; Technoscope DNS Server", "AYAR|dil|" + Dil.Kodlar[Dil.K], Tema.AyarSatiri(),
                     "N|kart|" + SeciliId(), "N|hepsi|" + (chkHepsi.Checked ? "1" : "0"), "N|alan|" + Tmz(Bolge.Temiz(txtAlan.Text)), "N|eski|" + (chkEski.Checked ? "1" : "0"), "N|dhcp|" + (chkDhcp.Checked ? "1" : "0"),
                     "N|ust|" + Tmz(UstAdres()), "N|kapali|" + (rbKapali.Checked ? "1" : "0"), "N|zaman|" + nZaman.Value, "N|sekme|" + sekmeNo
                 };
@@ -2466,7 +2677,7 @@ namespace Technoscope
             header.Controls.Add(lnkMail);
             var lnkGit = new LinkLabel { Text = "GitHub", AutoSize = true, Location = new Point(x0 + 54, 88), BackColor = Koyu, LinkColor = AcikMavi, ActiveLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 9f) };
             lnkGit.LinkClicked += (o, e) => Ac(GitHubAdres);
-            ipucu.SetToolTip(lnkGit, Dil.T("Yeni sürümler ve kaynak kodu", "New versions and source code", "Neue Versionen und Quellcode"));
+            ipucu.SetToolTip(lnkGit, Dil.T("Yeni sürümler", "New versions", "Neue Versionen"));
             header.Controls.Add(lnkGit);
             lnkGit.Left = lnkMail.Right + 4;
         }
@@ -2474,7 +2685,7 @@ namespace Technoscope
         void MailAc()
         {
             string surum = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
-            string konu = Dil.T("Technoscope DNS Sunucusu – Soru / Öneri", "Technoscope DNS Server – Question / Feedback", "Technoscope DNS-Server – Frage / Feedback");
+            string konu = Dil.T("Technoscope DNS Server – Soru / Öneri", "Technoscope DNS Server – Question / Feedback", "Technoscope DNS Server – Frage / Feedback");
             string govde = Dil.T("Merhaba,\n\n\n\n", "Hello,\n\n\n\n", "Hallo,\n\n\n\n") +
                            "---\n" + Dil.T("Program sürümü: ", "Program version: ", "Programmversion: ") + surum +
                            "\nWindows: " + Environment.OSVersion.Version;

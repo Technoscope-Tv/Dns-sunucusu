@@ -1,4 +1,4 @@
-# Technoscope DNS Sunucusu · Kullanım kılavuzu {#baslangic}
+# Technoscope DNS Server · Kullanım kılavuzu {#baslangic}
 
 Windows 10 / 11 · by Kamil Özgen · Technoscope
 
@@ -22,7 +22,7 @@ Program açıkken çalışır, kapatınca durur. Kurulum gerekmez.
 4. **Yerel isimler** sekmesinde isim ve IP'leri girin; NMOS kullanıyorsanız **NMOS registry** sekmesinde registry'yi ekleyin.
 5. **Başlat**'a basın. Cihazlarda DNS sunucusu olarak bu bilgisayarın adresini yazın (bkz. [Cihazlarda yapılacak ayarlar](#cihazlar)).
 
-> Windows "bilinmeyen yayıncı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**. Program imzasızdır, kaynak kodu GitHub'dadır.
+> Windows "bilinmeyen yayıncı" uyarısı verirse: **Ek bilgi → Yine de çalıştır**. Program imzasızdır.
 
 ## Ana ekran {#ana}
 
@@ -41,7 +41,7 @@ Tabloya her satıra bir cihaz yazın: **İsim**, **IP adresi** ve isteğe bağl�
 - Hatalı isim ya da IP kırmızı görünür ve kullanılmaz.
 - **İçe aktar:** CSV (`isim;ip;not`, Excel'in kaydettiği biçim) ya da hosts dosyası (`10.0.0.21  kamera1`). Zaten olan satırlar tekrar eklenmez.
 - **Dışa aktar:** Listeyi CSV olarak kaydeder.
-- **Gri satırlar** DHCP Sunucusu'ndan gelir; bkz. [DHCP Sunucusu ile birlikte](#dhcp).
+- **Gri satırlar** DHCP Server'dan gelir; bkz. [DHCP Server ile birlikte](#dhcp).
 
 ## NMOS registry {#nmos}
 
@@ -99,17 +99,17 @@ Gelen her sorgu bir satırdır: zaman, istemci IP'si, sorgulanan ad, tip, cevap 
 
 **Filtre** kutusu isim, IP, cevap ya da tipe göre süzer (ör. `PTR`, `10.0.0.21`, `nmos`). **Temizle** listeyi boşaltır. Program mesajları (başlatma, DHCP isimleri) da bu listede görünür.
 
-## DHCP Sunucusu ile birlikte {#dhcp}
+## DHCP Server ile birlikte {#dhcp}
 
-[Technoscope DHCP Sunucusu](https://github.com/Technoscope-Tv/dhcp-sunucusu) v1.3 ve üstü, adres verdiği cihazların adlarını `C:\ProgramData\Technoscope\DhcpKiralar.txt` dosyasında paylaşır. DNS Sunucusu bu dosyaya birkaç saniyede bir bakar:
+[Technoscope DHCP Server](https://github.com/Technoscope-Tv/dhcp-server) v1.3 ve üstü, adres verdiği cihazların adlarını `C:\ProgramData\Technoscope\DhcpKiralar.txt` dosyasında paylaşır. DNS Server bu dosyaya birkaç saniyede bir bakar:
 
 - Cihaz adları DNS adına çevrilir: `CAM Studio_B` → `cam-studio-b.yayin`.
 - Tabloda **gri** ve düzenlenemez satırlar olarak görünürler; sorgu kaydına `DHCP:` satırı düşer.
 - **Elle girilen isim önceliklidir.** Aynı isim DHCP'den de gelirse elle girilen kullanılır.
-- Kirası biten ya da DHCP Sunucusu durunca listeden düşerler.
-- Kapatmak için **DHCP Sunucusu'ndan gelen cihaz isimlerini de ekle** kutusunu kaldırın.
+- Kirası biten ya da DHCP Server durunca listeden düşerler.
+- Kapatmak için **DHCP Server'dan gelen cihaz isimlerini de ekle** kutusunu kaldırın.
 
-> DHCP Sunucusu v1.5 ve üstünde **DNS sunucusu ver** kutusunu işaretleyin: DHCP'den adres alan cihazlar DNS sunucusunu ve alan adını da kendiliğinden alır.
+> DHCP Server v1.5 ve üstünde **DNS sunucusu ver** kutusunu işaretleyin: DHCP'den adres alan cihazlar DNS sunucusunu ve alan adını da kendiliğinden alır.
 
 ## Cihazlarda yapılacak ayarlar {#cihazlar}
 
@@ -128,10 +128,22 @@ nslookup -type=PTR _nmos-register._tcp.yayin 10.0.0.2
 nslookup -type=SRV nmos-registry-1._nmos-register._tcp.yayin 10.0.0.2
 ```
 
+
+## Güncelleme {#guncelleme}
+
+Program açılışta internetten yeni sürüm olup olmadığına bir kez bakar. İnternet yoksa hiçbir şey göstermez.
+
+- Yeni sürüm varsa başlıkta "by Kamil Özgen · Technoscope" yazısının yerinde sarı bir bağlantı çıkar: **Yeni sürüm vX.Y hazır · Güncelle**.
+- Bağlantıya basınca program onay ister. **Evet** derseniz yeni sürümü indirir, aynı klasöre koyar, yeni sürümü açar ve eski exe'yi siler.
+- Program kendiliğinden hiçbir şey kurmaz. Siz basmadıkça bir şey değişmez.
+- DNS sunucusu çalışıyorsa önce durdurun.
+- Ayarlarınız korunur.
+- Program yazılamayan bir klasördeyse sürüm sayfası tarayıcıda açılır; yeni zip'i oradan indirin.
+- Masaüstü kısayolu eski exe'yi gösteriyorsa yeni exe için kısayolu yeniden oluşturun (dosya adında sürüm numarası var).
 ## Sorun giderme {#sorunlar}
 
 **"53 numaralı port kullanımda"**
-Port başka bir program tarafından tutuluyor; program kullananı söyler. Sık görülenler: Windows Server'da DNS Sunucusu rolü (`dns.exe`), Internet Bağlantı Paylaşımı / Mobil etkin nokta / Hyper-V "Default Switch" (SharedAccess hizmeti), Docker Desktop, WSL ya da başka bir DNS programı. O programı kapatın veya hizmeti durdurun. **Tüm kartlar** yerine sadece yayın ağının kartını seçmek de çoğu zaman sorunu çözer.
+Port başka bir program tarafından tutuluyor; program kullananı söyler. Sık görülenler: Windows Server'da DNS Server rolü (`dns.exe`), Internet Bağlantı Paylaşımı / Mobil etkin nokta / Hyper-V "Default Switch" (SharedAccess hizmeti), Docker Desktop, WSL ya da başka bir DNS programı. O programı kapatın veya hizmeti durdurun. **Tüm kartlar** yerine sadece yayın ağının kartını seçmek de çoğu zaman sorunu çözer.
 
 **Cihaz isim bulamıyor**
 Sorgu kaydına bakın. Cihazın satırı hiç yoksa sorgu buraya gelmiyordur: cihazdaki DNS sunucusu adresini ve güvenlik duvarını kontrol edin (programı yönetici olarak çalıştırın). Satır turuncuysa (NXDOMAIN) sorulan ad listede yoktur; yazımı ve alan adını kontrol edin.
@@ -148,4 +160,4 @@ Tüm ayarlar, isimler ve registry'ler exe'nin yanındaki `DnsSunucu.ini` dosyas�
 
 ## İletişim {#iletisim}
 
-Soru ve öneriler için programdaki **İletişim** bağlantısı ya da info@technoscopetv.com. Yeni sürümler ve kaynak kodu: [github.com/Technoscope-Tv/dns-sunucusu](https://github.com/Technoscope-Tv/dns-sunucusu). Videolar: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).
+Soru ve öneriler için programdaki **İletişim** bağlantısı ya da info@technoscopetv.com. Yeni sürümler: [github.com/Technoscope-Tv/dns-server](https://github.com/Technoscope-Tv/dns-server). Videolar: [YouTube @Technoscope_Tv](https://www.youtube.com/@Technoscope_Tv).
