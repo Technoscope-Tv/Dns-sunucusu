@@ -26,8 +26,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("Kamil Özgen · Technoscope")]
 [assembly: AssemblyCopyright("© 2026 Kamil Özgen · Technoscope")]
 [assembly: AssemblyDescription("Yayın sahası ve NMOS / ST 2110 ağları için DNS sunucusu")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace Technoscope
 {
@@ -1696,7 +1696,7 @@ namespace Technoscope
 
         public AnaForm()
         {
-            Text = Baslik;
+            Text = Baslik + " v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(2);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             if (Program.SonKonum.HasValue) { StartPosition = FormStartPosition.Manual; Location = Program.SonKonum.Value; }
@@ -1753,7 +1753,7 @@ namespace Technoscope
             SosyalEkle(header, 610);
             header.Controls.Add(new Label { Text = Dil.T("DNS Server", "DNS Server", "DNS-Server"), Location = new Point(126, 22), AutoSize = true, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 20f), BackColor = Koyu });
             header.Controls.Add(new Label { Text = Dil.T("Yayın sahası ve NMOS / ST 2110 ağları için isim sunucusu", "Name server for broadcast sites and NMOS / ST 2110 networks", "Nameserver für Sendeplätze und NMOS-/ST-2110-Netze"), Location = new Point(129, 64), AutoSize = true, ForeColor = AcikMavi, Font = new Font("Segoe UI", 10.5f), BackColor = Koyu });
-            var lblBy = new Label { Text = "by Kamil Özgen  ·  Technoscope", Location = new Point(129, 86), AutoSize = true, ForeColor = Color.FromArgb(120, 140, 170), Font = new Font("Segoe UI", 9f), BackColor = Koyu };
+            var lblBy = new Label { Text = "by Kamil Özgen  ·  Technoscope  ·  v" + Assembly.GetExecutingAssembly().GetName().Version.ToString(2), Location = new Point(129, 86), AutoSize = true, ForeColor = Color.FromArgb(120, 140, 170), Font = new Font("Segoe UI", 9f), BackColor = Koyu };
             header.Controls.Add(lblBy);
             Guncelleme.Bagla(this, lblBy, () => Srv != null, Baslik, Dil.T("Güncellemeden önce DNS sunucusunu durdurun.", "Stop the DNS server before updating.", "Vor dem Aktualisieren bitte den DNS-Server stoppen."));
 
